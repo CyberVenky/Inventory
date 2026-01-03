@@ -1,0 +1,22 @@
+# Java
+*.class
+*.jar
+*.war
+*.ear
+
+# Maven
+target/
+
+# IDE
+.idea/
+*.iml
+
+# Logs
+*.log
+
+# Spring Boot
+spring.log
+
+# OS
+.DS_Store
+Thumbs.db

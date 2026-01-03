@@ -1,0 +1,2 @@
+sku,name,description,price,cost,quantity,unit,gst_percent,low_stock_threshold
+SKU-123,Sample Product,Sample description,100.00,80.00,10,Pcs,18,5

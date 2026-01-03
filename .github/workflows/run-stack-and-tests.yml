@@ -1,0 +1,88 @@
+name: Run stack and tests
+
+on:
+  push:
+    branches: [ main, master, feat/product-import-tests ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  smoke-tests:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mcr.microsoft.com/mssql/server:2019-latest
+        env:
+          SA_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
+          ACCEPT_EULA: 'Y'
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P $${SA_PASSWORD} -Q 'select 1' || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+
+    env:
+      SPRING_DATASOURCE_URL: jdbc:sqlserver://localhost:1433;databaseName=inventory;encrypt=false
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+
+      - name: Wait for DB to be healthy
+        run: |
+          echo "Waiting for DB to be healthy..."
+          for i in {1..30}; do
+            /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P ${{ secrets.MSSQL_SA_PASSWORD }} -Q 'select 1' && break || sleep 2
+          done
+
+      - name: Run backend tests
+        run: mvn -B -DskipTests=false test
+
+      - name: Build and run backend for smoke test
+        run: |
+          mvn -B -DskipTests package
+          java -jar inventory-backend/target/*.jar &
+          # wait for backend to start
+          for i in {1..30}; do curl -sSf http://localhost:8080/actuator/health && break || sleep 2; done
+
+      - name: Run smoke HTTP checks
+        run: |
+          curl -sSf http://localhost:8080/actuator/health
+          curl -sSf http://localhost:8080/api/products || true
+
+      - name: Build frontend and run Cypress E2E
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install frontend deps
+        working-directory: ./inventory-frontend
+        run: |
+          npm ci --legacy-peer-deps
+
+      - name: Build frontend
+        working-directory: ./inventory-frontend
+        run: npm run build
+
+      - name: Run Cypress tests
+        working-directory: ./inventory-frontend
+        env:
+          CYPRESS_baseUrl: 'http://localhost:4200'
+        run: |
+          # start a simple static server to serve the built site
+          npx http-server ./dist -p 4200 &
+          npx cypress run

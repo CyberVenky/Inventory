@@ -1,0 +1,15 @@
+<div class="card p-3">
+  <h5>Import Products (Excel)</h5>
+  <div class="mb-2">
+    <input type="file" (change)="onFileChange($event)" accept=".xlsx,.xls,.csv" />
+    <a class="ms-3" href="/assets/products_import_template.csv" download>Download template</a>
+  </div>
+  <div *ngIf="progress>0" class="mb-2">
+    <div class="progress">
+      <div class="progress-bar" role="progressbar" [style.width.%]="progress">{{progress}}%</div>
+    </div>
+  </div>
+  <div>
+    <button class="btn btn-primary" (click)="upload()">Upload</button>
+  </div>
+</div>
